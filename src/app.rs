@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use iced::{Task, window};
 
-use crate::media::{get_files, jrip_all};
+use crate::media::{JripAllProgress, get_files, jrip_all};
 
 #[derive(Debug)]
 pub(crate) struct AppState {
@@ -31,7 +31,7 @@ pub(crate) enum Message {
     ClosePopup,
     JRIPFinished(bool),
     JRIPAll(Vec<PathBuf>),
-    JRIPAllFinished(usize, usize),
+    JRIPAllProgress(JripAllProgress),
 }
 
 pub(crate) fn update(state: &mut AppState, message: Message) -> Task<Message> {
@@ -58,15 +58,22 @@ pub(crate) fn update(state: &mut AppState, message: Message) -> Task<Message> {
                 state.popup = Some(String::from("No mkv files to Jrip"));
                 Task::none()
             } else {
-                Task::perform(jrip_all(paths), |(succeeded, failed)| {
-                    Message::JRIPAllFinished(succeeded, failed)
-                })
+                state.popup = Some(format!("Jrip all started: 0/{}", paths.len()));
+                Task::run(jrip_all(paths), Message::JRIPAllProgress)
             }
         }
-        Message::JRIPAllFinished(succeeded, failed) => {
-            state.popup = Some(format!(
-                "Jrip all finished: {succeeded} succeeded, {failed} failed"
-            ));
+        Message::JRIPAllProgress(progress) => {
+            state.popup = Some(if progress.completed == progress.total {
+                format!(
+                    "Jrip all finished: {} succeeded, {} failed",
+                    progress.succeeded, progress.failed
+                )
+            } else {
+                format!(
+                    "Jrip all: {}/{} done ({} succeeded, {} failed)",
+                    progress.completed, progress.total, progress.succeeded, progress.failed
+                )
+            });
             Task::none()
         }
         Message::ClosePopup => {
