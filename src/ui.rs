@@ -6,11 +6,21 @@ use iced::{
 use crate::app::{AppState, Message};
 
 pub(crate) fn view(state: &AppState) -> Element<'_, Message> {
+    let mkv_paths = state
+        .current_files
+        .iter()
+        .filter(|file| !file.1)
+        .map(|file| state.current_dir.join(&file.0))
+        .collect::<Vec<_>>();
+
+    let jrip_all_button = button(text("Jrip All").size(24)).on_press(Message::JRIPAll(mkv_paths));
+
     let mut content = column![
         row![
             text(state.current_dir.to_str().unwrap_or("unknow dir"))
                 .size(32)
                 .width(Length::Fill),
+            jrip_all_button,
             button(text("Up").size(24)).on_press(Message::CD(
                 state
                     .current_dir

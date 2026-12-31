@@ -1,8 +1,8 @@
-use std::{path::PathBuf, process::Command};
+use std::path::PathBuf;
 
 use iced::{Task, window};
 
-use crate::media::get_files;
+use crate::media::{get_files, jrip_all};
 
 #[derive(Debug)]
 pub(crate) struct AppState {
@@ -29,6 +29,9 @@ pub(crate) enum Message {
     CD(PathBuf),
     JRIP(PathBuf),
     ClosePopup,
+    JRIPFinished(bool),
+    JRIPAll(Vec<PathBuf>),
+    JRIPAllFinished(usize, usize),
 }
 
 pub(crate) fn update(state: &mut AppState, message: Message) -> Task<Message> {
@@ -40,26 +43,30 @@ pub(crate) fn update(state: &mut AppState, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::JRIP(path_buf) => {
-            if let Some(parent) = path_buf.parent() {
-                let mut new_file = parent.to_path_buf();
-                new_file.push("output.mp3");
-
-                if let Ok(outcome) = Command::new("ffmpeg")
-                    .args([
-                        "-i",
-                        path_buf.to_str().unwrap_or("/home"),
-                        "-y",
-                        new_file.to_str().unwrap_or("/home"),
-                    ])
-                    .status()
-                {
-                    state.popup = Some(if outcome.success() {
-                        String::from("vidio Jrip success!")
-                    } else {
-                        String::from("Error Jrip")
-                    });
-                }
+            Task::perform(crate::media::jrip(path_buf), Message::JRIPFinished)
+        }
+        Message::JRIPFinished(success) => {
+            state.popup = Some(if success {
+                String::from("vidio Jrip success!")
+            } else {
+                String::from("Error Jrip")
+            });
+            Task::none()
+        }
+        Message::JRIPAll(paths) => {
+            if paths.is_empty() {
+                state.popup = Some(String::from("No mkv files to Jrip"));
+                Task::none()
+            } else {
+                Task::perform(jrip_all(paths), |(succeeded, failed)| {
+                    Message::JRIPAllFinished(succeeded, failed)
+                })
             }
+        }
+        Message::JRIPAllFinished(succeeded, failed) => {
+            state.popup = Some(format!(
+                "Jrip all finished: {succeeded} succeeded, {failed} failed"
+            ));
             Task::none()
         }
         Message::ClosePopup => {
